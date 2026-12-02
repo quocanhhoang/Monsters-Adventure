@@ -1,0 +1,269 @@
+# src/entities/player.py
+
+import pygame
+import os
+
+from src.entities.entity import Entity
+from src.graphics.animation import Animation
+
+class Player(Entity):
+
+    def __init__(self, x, y):
+
+        super().__init__(x, y)
+
+        self.speed = 300
+        self.width = 24
+        self.height = 32
+        self.state = "idle"
+        self.direction = "right"
+        self.is_attacking = False
+        self.velocity_x = 0 # tốc độ ngang
+        self.velocity_y = 0 # tốc độ dọc
+        self.jump_force = -700 # lực nhảy ban đầu
+        self.gravity = 1800 # trọng lực kéo xuống
+        self.ground_y = 250 # vị trí mặt đất (y-coordinate)
+        self.is_grounded = False
+        self.sprite_offset_x = -1
+        self.sprite_offset_y = 3
+        self.damage_dealt = False
+
+        self.rect = pygame.Rect(
+            self.x,
+            self.y,
+            self.width,
+            self.height
+        )
+
+        # Tạo Attack Hitbox
+        self.attack_rect = pygame.Rect(
+            0,
+            0,
+            60,
+            60
+        )
+
+        # Load hoạt ảnh cho các trạng thái và hướng khác nhau
+        self.animations = {
+            "idle": {
+                "left": self.load_frames(
+                    "assets/sprites/players/swordsman/idle/left"
+                ),
+                "right": self.load_frames(
+                    "assets/sprites/players/swordsman/idle/right"
+                )
+            },
+
+            "walk": {
+                "left": self.load_frames(
+                    "assets/sprites/players/swordsman/walk/left"
+                ),
+                "right": self.load_frames(
+                    "assets/sprites/players/swordsman/walk/right"
+                )
+            },
+
+            "attack": {
+                "left": self.load_frames(
+                    "assets/sprites/players/swordsman/attack/left"
+                ),
+                "right": self.load_frames(
+                    "assets/sprites/players/swordsman/attack/right"
+                )
+            },
+
+            "jump": {
+                "left": self.load_frames(
+                    "assets/sprites/players/swordsman/jump/left"
+                ),
+                "right": self.load_frames(
+                    "assets/sprites/players/swordsman/jump/right"
+                )
+            },
+        }
+
+        # Khởi tạo Animation hiện tại với trạng thái "idle" và hướng "right"
+        self.current_animation = Animation(
+            self.animations[
+                "idle"
+            ][
+                "right"
+            ]
+        )
+
+    def update(self, dt, ground_tiles, platform_tiles, map_width, map_height):
+
+        keys = pygame.key.get_pressed()
+
+        move_x = 0 # Tốc độ di chuyển theo trục x
+        move_y = self.velocity_y * dt
+
+        # Xử lý các phím di chuyển và tấn công
+        if keys[pygame.K_SPACE] and not self.is_attacking:
+            self.state = "attack"
+            self.is_attacking = True
+            self.damage_dealt = False
+        if keys[pygame.K_a]:
+            move_x -= self.speed * dt
+            self.direction = "left"
+        if keys[pygame.K_d]:
+            move_x += self.speed * dt
+            self.direction = "right"
+        if keys[pygame.K_w] and self.is_grounded:
+            self.velocity_y = self.jump_force
+            self.is_grounded = False
+
+        if not self.is_attacking:
+            if not self.is_grounded:
+                self.state = "jump"
+            elif move_x != 0:
+                self.state = "walk"
+            else:
+                self.state = "idle"
+
+        self.is_grounded = False # Đặt lại trạng thái grounded trước khi kiểm tra va chạm với mặt đất
+        self.velocity_y += self.gravity * dt # Cập nhật vận tốc theo trọng lực
+        move_y += self.velocity_y * dt # Cập nhật vị trí theo vận tốc
+
+        # Cập nhật Animation hiện tại dựa trên trạng thái và hướng
+        frames = self.animations[
+            self.state
+        ][
+            self.direction
+        ]
+        # Nếu Animation hiện tại khác với Animation mới, tạo một Animation mới
+        if self.current_animation.frames != frames:
+            if self.state == "attack":
+                self.current_animation = Animation(
+                    frames,
+                    speed=0.08,
+                    loop=False
+                )
+            else:
+                self.current_animation = Animation(
+                    frames,
+                    speed=0.1,
+                    loop=True
+                )
+
+        # Cập nhật vị trí của Attack Hitbox dựa trên hướng hiện tại
+        if self.direction == "right":
+            self.attack_rect.x = self.rect.right
+            self.attack_rect.y = (
+                self.rect.centery
+                - self.attack_rect.height // 2
+            )
+        else:
+            self.attack_rect.x = (
+                self.rect.left
+                - self.attack_rect.width
+            )
+            self.attack_rect.y = (
+                self.rect.centery
+                - self.attack_rect.height // 2
+            )
+
+        self.x += move_x
+        self.rect.x = self.x
+        for wall in ground_tiles:
+            if self.rect.colliderect(wall):
+                if move_x > 0:
+                    self.rect.right = wall.left
+                elif move_x < 0:
+                    self.rect.left = wall.right
+                self.x = self.rect.x
+
+        old_bottom = self.rect.bottom
+        self.y += move_y
+        self.rect.y = self.y
+        for wall in ground_tiles:
+            if self.rect.colliderect(wall):
+                if move_y > 0:
+                    self.rect.bottom = wall.top
+                    self.velocity_y = 0
+                    self.is_grounded = True
+                elif move_y < 0:
+                    self.rect.top = wall.bottom
+                    self.velocity_y = 0
+                self.y = self.rect.y
+        for platform in platform_tiles:
+            if move_y > 0 and self.rect.colliderect(platform) and old_bottom <= platform.top and self.rect.bottom >= platform.top:
+                    self.rect.bottom = platform.top
+                    self.velocity_y = 0
+                    self.is_grounded = True
+                    self.y = self.rect.y
+
+        # Left boundary
+        if self.x < 0:
+            self.x = 0
+        # Right boundary
+        if self.x > map_width - self.rect.width:
+            self.x = (map_width - self.rect.width)
+        # Top boundary
+        if self.y < 0:
+            self.y = 0
+            self.velocity_y = 0
+        # Bottom boundary
+        if self.y > map_height - self.rect.height:
+            self.y = (map_height - self.rect.height)
+            self.velocity_y = 0
+            self.is_grounded = True
+
+        self.rect.x = self.x
+        self.rect.y = self.y
+
+        self.current_animation.update(dt)
+
+        if (self.state == "attack" and self.current_animation.finished):
+            self.is_attacking = False
+            self.state = "idle"
+
+    def draw(self, screen, camera):
+        frame = self.current_animation.get_frame()
+        screen.blit(
+            frame,
+            (
+                self.rect.x - camera.x + self.sprite_offset_x,
+                self.rect.y - camera.y + self.sprite_offset_y
+            )
+        )
+
+        if self.state == "attack":
+            pygame.draw.rect(
+                screen,
+                (255, 255, 0),
+                (
+                    self.attack_rect.x - camera.x,
+                    self.attack_rect.y - camera.y,
+                    self.attack_rect.width,
+                    self.attack_rect.height
+                ),
+                2
+            )
+        pygame.draw.rect(
+            screen,
+            (255, 0, 0),
+            (
+                self.rect.x - camera.x,
+                self.rect.y - camera.y,
+                self.rect.width,
+                self.rect.height
+            ),
+            2
+        )
+
+    def load_frames(self, folder):
+        frames = []
+
+        files = sorted(
+            os.listdir(folder)
+        )
+
+        for file in files:
+            image = pygame.image.load(
+                os.path.join(folder, file)
+            ).convert_alpha()
+
+            frames.append(image)
+
+        return frames
