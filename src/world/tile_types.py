@@ -7,7 +7,7 @@ TILE_TYPES = {
     1: {
         "name": "ground",
         "collision": True,
-        "asset": None
+        "asset": "assets/tileset/Fields/FieldsTile_01.png"
     },
 
     2: {

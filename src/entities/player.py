@@ -24,6 +24,7 @@ class Player(Entity):
         self.level = self.stats["level"]
         self.experience = 0
         self.currency = 0
+        self.equipment_bonus = {"attack": 0, "defense": 0, "critical_rate": 0}
 
         self.speed = self.stats["speed"]
         self.width = 24
@@ -108,13 +109,13 @@ class Player(Entity):
         if random.random() < self.stats["dodge"]:
             return 0
         resistance = self.stats["element_resistance"].get(element, 0)
-        final = max(0, damage - self.stats["defense"]) * max(0, 1 - resistance)
+        final = max(0, damage - self.stats["defense"] - self.equipment_bonus["defense"]) * max(0, 1 - resistance)
         self.hp = max(0, self.hp - final)
         return final
 
-    def deal_damage(self, target):
-        damage = self.stats["attack"]
-        if random.random() < self.stats["critical_rate"]:
+    def deal_damage(self, target, multiplier=1):
+        damage = (self.stats["attack"] + self.equipment_bonus["attack"]) * multiplier
+        if random.random() < self.stats["critical_rate"] + self.equipment_bonus["critical_rate"]:
             damage *= self.stats["critical_damage"]
         resistance = target.stats.get("element_resistance", {}).get(self.stats["attack_element"], 0)
         damage *= max(0, 1 - max(0, resistance - self.stats["ignore_element_resistance"]))
