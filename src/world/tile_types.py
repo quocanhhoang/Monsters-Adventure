@@ -6,11 +6,13 @@ TILE_TYPES = {
 
     1: {
         "name": "ground",
-        "collision": True
+        "collision": True,
+        "asset": None
     },
 
     2: {
         "name": "platform",
-        "collision": True
+        "collision": True,
+        "asset": None
     }
 }

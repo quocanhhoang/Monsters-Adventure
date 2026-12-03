@@ -1,12 +1,8 @@
 # src/core/game.py
 
 import pygame
-import os
-import sys
-
 from src.core.settings import *
 from src.scenes.world_scene import WorldScene
-from src.core.save_manager import SaveManager
 
 class Game:
 
@@ -36,7 +32,7 @@ class Game:
 
                 if event.type == pygame.QUIT:
                     self.running = False
-                    SaveManager.save(self.current_map, self.player.x, self.player.y)
+                    self.scene.save()
 
             self.scene.update(dt)
 

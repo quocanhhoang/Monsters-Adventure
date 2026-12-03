@@ -2,17 +2,30 @@
 
 import pygame
 import os
+import random
 
 from src.entities.entity import Entity
 from src.graphics.animation import Animation
 
 class Player(Entity):
 
-    def __init__(self, x, y):
+    def __init__(self, x, y, stats=None):
 
         super().__init__(x, y)
 
-        self.speed = 300
+        self.stats = {"attack": 10, "hp": 100, "mp": 50, "level": 1,
+                      "defense": 0, "pierce_defense": 0, "dodge": 0,
+                      "element_resistance": {}, "ignore_element_resistance": 0,
+                      "critical_rate": 0, "critical_damage": 1.5, "speed": 300,
+                      "attack_element": "physical"}
+        self.stats.update(stats or {})
+        self.hp = self.max_hp = self.stats["hp"]
+        self.mp = self.max_mp = self.stats["mp"]
+        self.level = self.stats["level"]
+        self.experience = 0
+        self.currency = 0
+
+        self.speed = self.stats["speed"]
         self.width = 24
         self.height = 32
         self.state = "idle"
@@ -90,6 +103,29 @@ class Player(Entity):
                 "right"
             ]
         )
+
+    def take_damage(self, damage, element="physical"):
+        if random.random() < self.stats["dodge"]:
+            return 0
+        resistance = self.stats["element_resistance"].get(element, 0)
+        final = max(0, damage - self.stats["defense"]) * max(0, 1 - resistance)
+        self.hp = max(0, self.hp - final)
+        return final
+
+    def deal_damage(self, target):
+        damage = self.stats["attack"]
+        if random.random() < self.stats["critical_rate"]:
+            damage *= self.stats["critical_damage"]
+        resistance = target.stats.get("element_resistance", {}).get(self.stats["attack_element"], 0)
+        damage *= max(0, 1 - max(0, resistance - self.stats["ignore_element_resistance"]))
+        target.take_damage(damage, self.stats["pierce_defense"])
+
+    def receive_rewards(self, experience, currency):
+        self.experience += experience
+        self.currency += currency
+        while self.experience >= self.level * 100:
+            self.experience -= self.level * 100
+            self.level += 1
 
     def update(self, dt, ground_tiles, platform_tiles, map_width, map_height):
 

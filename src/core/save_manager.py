@@ -5,7 +5,7 @@ class SaveManager:
     SAVE_PATH = "save/save.json"
 
     @classmethod
-    def save(cls, current_map, player_x, player_y):
+    def save(cls, current_map, player_x, player_y, player_state=None):
         os.makedirs("save", exist_ok=True)
 
         data = {
@@ -13,6 +13,8 @@ class SaveManager:
             "x": player_x,
             "y": player_y
         }
+        if player_state:
+            data.update(player_state)
 
         with open(cls.SAVE_PATH, "w") as file:
             json.dump(data, file, indent=4)
