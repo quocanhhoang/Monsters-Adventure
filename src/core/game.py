@@ -3,6 +3,8 @@
 import pygame
 from src.core.settings import *
 from src.scenes.world_scene import WorldScene
+from src.scenes.class_selection_scene import ClassSelectionScene
+from src.core.save_manager import SaveManager
 
 class Game:
 
@@ -20,7 +22,8 @@ class Game:
 
         self.running = True
 
-        self.scene = WorldScene()
+        save_data = SaveManager.load()
+        self.scene = ClassSelectionScene(save_data) if "player_class" not in save_data else WorldScene()
 
     def run(self):
 
@@ -32,9 +35,12 @@ class Game:
 
                 if event.type == pygame.QUIT:
                     self.running = False
-                    self.scene.save()
+                    if hasattr(self.scene, "save"):
+                        self.scene.save()
                 else:
                     self.scene.handle_event(event)
+                    if getattr(self.scene, "started", False):
+                        self.scene = WorldScene()
 
             self.scene.update(dt)
 

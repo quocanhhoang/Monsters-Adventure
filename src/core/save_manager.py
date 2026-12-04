@@ -16,10 +16,15 @@ class SaveManager:
         if player_state:
             data.update(player_state)
 
-        with open(cls.SAVE_PATH, "w") as file:
-            json.dump(data, file, indent=4)
+        cls.save_data(data)
+
+    @classmethod
+    def save_data(cls, data):
+        os.makedirs(os.path.dirname(cls.SAVE_PATH), exist_ok=True)
+        with open(cls.SAVE_PATH, "w", encoding="utf-8") as file:
+            json.dump(data, file, indent=4, ensure_ascii=False)
 
     @classmethod
     def load(cls):
-        with open(cls.SAVE_PATH, "r") as file:
+        with open(cls.SAVE_PATH, "r", encoding="utf-8") as file:
             return json.load(file)

@@ -90,7 +90,8 @@ class WorldScene(BaseScene):
         self.player = Player(
             save_data["x"],
             save_data["y"],
-            {**MAP_DATA[self.current_map].get("player_stats", {}), **save_data.get("stats", {})}
+            {**MAP_DATA[self.current_map].get("player_stats", {}), **save_data.get("stats", {})},
+            save_data.get("player_class", "warrior")
         )
 
         self.player.rect.x = self.player.x
@@ -151,6 +152,7 @@ class WorldScene(BaseScene):
 
     def save(self):
         SaveManager.save(self.current_map, self.player.x, self.player.y, {
+            "player_class": self.player.player_class,
             "hp": self.player.hp, "mp": self.player.mp, "level": self.player.level,
             "experience": self.player.experience, "currency": self.player.currency,
             "stats": self.player.stats,

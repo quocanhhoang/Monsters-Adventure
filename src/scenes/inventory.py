@@ -19,6 +19,9 @@ ITEM_DEFINITIONS = {
         "usable": True, "effect": "timed_buff", "effect_id": "strength",
         "duration": 30, "modifiers": {"attack": 5}, "stackable": True, "max_stack": 512,
     },
+    "starter_sword": {"name": "Kiếm tập sự", "description": "Vũ khí: +3 công kích.", "usable": True, "kind": "equipment", "slot": "weapon", "stackable": False, "icon": "assets/equipments/Weapon/Sword_Level1.png"},
+    "cloth_hat": {"name": "Mũ vải", "description": "Mũ: +2 phòng thủ.", "usable": True, "kind": "equipment", "slot": "hat", "stackable": False, "icon": "assets/equipments/Hat/Hat_Level5.png"},
+    "copper_ring": {"name": "Nhẫn đồng", "description": "Nhẫn: +5% chí mạng.", "usable": True, "kind": "equipment", "slot": "ring", "stackable": False, "icon": "assets/equipments/Ring/Ring_Level4.png"},
 }
 
 
@@ -30,9 +33,9 @@ class Inventory:
         {"name": "Break Shield", "cost": 15, "multiplier": 1, "cooldown": 8, "icon": "assets/skills/warrior/Break_Shield.png", "description": "Gây sát thương và giảm phòng thủ mục tiêu."},
     )
     GEAR = (
-        {"name": "Kiếm tập sự", "slot": "weapon", "attack": 3, "icon": "assets/equipments/Weapon/Sword_Level1.png"},
-        {"name": "Mũ vải", "slot": "hat", "defense": 2, "icon": "assets/equipments/Hat/Hat_Level5.png"},
-        {"name": "Nhẫn đồng", "slot": "ring", "critical_rate": 0.05, "icon": "assets/equipments/Ring/Ring_Level4.png"},
+        {"id": "starter_sword", "name": "Kiếm tập sự", "slot": "weapon", "attack": 3, "icon": "assets/equipments/Weapon/Sword_Level1.png"},
+        {"id": "cloth_hat", "name": "Mũ vải", "slot": "hat", "defense": 2, "icon": "assets/equipments/Hat/Hat_Level5.png"},
+        {"id": "copper_ring", "name": "Nhẫn đồng", "slot": "ring", "critical_rate": 0.05, "icon": "assets/equipments/Ring/Ring_Level4.png"},
     )
     EQUIPMENT_SLOTS = (
         {"id": "hat", "label": "Mũ", "side": "left"},
@@ -47,8 +50,8 @@ class Inventory:
         {"id": "charm", "label": "Bùa", "side": "right"},
         {"id": "mask", "label": "Mặt nạ", "side": "right"},
     )
-    POTENTIALS = (("attack", "Tấn công"), ("defense", "Phòng thủ"),
-                  ("hp", "HP tối đa"), ("speed", "Tốc độ"))
+    POTENTIALS = (("attack", "Tấn công"), ("agility", "Thân pháp"),
+                  ("vitality", "Sinh lực"), ("stamina", "Thể lực"))
     COLUMNS = 5
     ROWS = 6
 
@@ -69,7 +72,7 @@ class Inventory:
         self.learned_skills = [skill["name"] for skill in self.SKILLS]
         self.known_level = 1
         self.skill_levels = {skill["name"]: 1 for skill in self.SKILLS}
-        self.skill_points = 3
+        self.skill_points = 1
         self.hotbar = [None] * 5
         self.selected_skill = 0
         self.skill_detail_open = False
@@ -97,6 +100,12 @@ class Inventory:
             self.skill_levels.update(saved.get("skill_levels", {}))
             self.skill_points = saved.get("skill_points", self.skill_points)
             self.hotbar = (saved.get("hotbar", self.hotbar) + [None] * 5)[:5]
+            if saved.get("inventory_version", 0) < 2:
+                for slot, gear_name in self.equipped.items():
+                    gear = next((entry for entry in self.GEAR if entry["name"] == gear_name), None)
+                    if gear:
+                        self.add_item(gear["id"])
+                        self.equipped[slot] = None
 
     def _load_items(self, saved_items):
         slots = []
@@ -136,7 +145,8 @@ class Inventory:
                               "potential_points": self.potential_points,
                               "equipped": self.equipped, "learned_skills": self.learned_skills,
                               "known_level": self.known_level, "skill_levels": self.skill_levels,
-                              "skill_points": self.skill_points, "hotbar": self.hotbar}}
+                              "skill_points": self.skill_points, "hotbar": self.hotbar,
+                              "inventory_version": 2}}
 
     def sync_level(self, player):
         if player.level > self.known_level:
@@ -221,7 +231,6 @@ class Inventory:
                         continue
                     if rect.collidepoint(event.pos):
                         self.selected = index
-                        self._activate_equipment(slot_id, player)
                         return True
             if self.tab == 0 and self.quantity_mode:
                 if self.quantity_ok_rect.collidepoint(event.pos):
@@ -408,6 +417,9 @@ class Inventory:
                 self.quantity_mode = False
                 return
             player.hp = min(player.max_hp, player.hp + definition.get("value", 0) * quantity)
+        elif definition.get("kind") == "equipment":
+            self._equip_from_bag(self.item_detail, player)
+            return
         elif definition.get("effect") == "restore_mp":
             if player.mp >= player.max_mp:
                 self._notify("MP đã đầy, không thể dùng vật phẩm.")
@@ -464,29 +476,42 @@ class Inventory:
             self.potential_quantity_mode = False
             self.potential_quantity_text = ""
             return
-        if stat == "hp":
-            player.max_hp += 10 * quantity
-            player.hp = min(player.max_hp, player.hp + 10 * quantity)
-            player.stats["hp"] = player.max_hp
-        elif stat == "speed":
-            player.stats["speed"] += 10 * quantity
-            player.speed = player.stats["speed"]
-        else:
+        if stat == "attack":
             player.stats[stat] += quantity
+        elif stat == "agility":
+            player.stats["dodge"] += 0.01 * quantity
+            player.stats["defense"] += 5 * quantity
+            for element in ("water", "ice", "fire"):
+                resistances = player.stats["element_resistance"]
+                resistances[element] = resistances.get(element, 0) + 0.03 * quantity
+            player.stats["all_element_resistance"] += 0.01 * quantity
+        elif stat == "vitality":
+            player.max_hp += 20 * quantity
+            player.hp = min(player.max_hp, player.hp + 20 * quantity)
+            player.stats["hp"] = player.max_hp
+        elif stat == "stamina":
+            player.max_mp += 10 * quantity
+            player.mp = min(player.max_mp, player.mp + 10 * quantity)
+            player.stats["mp"] = player.max_mp
         self.potential_points -= quantity
         self.potential_menu_stat = None
         self.potential_quantity_mode = False
         self.potential_quantity_text = ""
 
-    def _activate_equipment(self, slot_id, player):
-        options = [gear for gear in self.GEAR if gear["slot"] == slot_id]
-        if not options:
-            self._notify("Chưa có trang bị cho ô này.")
+    def _equip_from_bag(self, item_index, player):
+        item = self.items[item_index]
+        gear = next((entry for entry in self.GEAR if entry["id"] == item["id"]), None)
+        if not gear:
+            self._notify("Không tìm thấy dữ liệu trang bị.")
             return
-        current = self.equipped.get(slot_id)
-        names = [gear["name"] for gear in options]
-        self.equipped[slot_id] = names[names.index(current) + 1] if current in names and names.index(current) + 1 < len(names) else (None if current in names else names[0])
+        slot = gear["slot"]
+        old = next((entry for entry in self.GEAR if entry["name"] == self.equipped.get(slot)), None)
+        self.items.pop(item_index)
+        self.equipped[slot] = gear["name"]
+        if old and old["id"] != gear["id"]:
+            self.items.insert(item_index, {"id": old["id"], "quantity": 1})
         self.apply_equipment(player)
+        self._close_dialog()
 
     def _activate_skill_action(self, action):
         skill = self.SKILLS[self.selected_skill]
@@ -550,7 +575,7 @@ class Inventory:
             self.potential_menu_stat = self.POTENTIALS[self.selected][0]
             self.potential_action = 0
         elif self.tab == 4:
-            self._activate_equipment(self.EQUIPMENT_SLOTS[self.selected]["id"], player)
+            return
         elif self.tab == 5:
             self.open = False
             self._close_dialog()
@@ -573,7 +598,7 @@ class Inventory:
             pygame.draw.rect(screen, (112, 83, 53) if i == self.tab else (55, 64, 79), rect, border_radius=6)
             screen.blit(small.render(name, True, (255, 255, 255)), (rect.x + 10, rect.y + 11))
         if self.tab == 0:
-            self._draw_items(screen, font, small)
+            self._draw_items(screen, font, small, player)
         else:
             screen.blit(small.render("←/→ chọn mục   ↑/↓ chọn dòng   Enter xác nhận   F1/Esc đóng", True, (210, 215, 225)), (190, 155))
             self._draw_other_tab(screen, player, font)
@@ -583,7 +608,7 @@ class Inventory:
             pygame.draw.rect(screen, (100, 48, 38), rect, border_radius=5)
             screen.blit(message, (rect.x + 12, rect.y + 9))
 
-    def _draw_items(self, screen, font, small):
+    def _draw_items(self, screen, font, small, player):
         screen.blit(small.render("Chọn ô để xem thông tin và thao tác với vật phẩm.", True, (210, 215, 225)), (190, 155))
         self.slot_rects = []
         for index in range(self.COLUMNS * self.ROWS):
@@ -605,6 +630,9 @@ class Inventory:
             self._draw_item_detail(screen, font, small)
         if self.quantity_mode:
             self._draw_quantity_prompt(screen, font, small)
+        pygame.draw.circle(screen, (235, 190, 55), (960, 615), 12)
+        pygame.draw.circle(screen, (255, 230, 130), (960, 615), 8)
+        screen.blit(small.render(f"{player.currency} bạc", True, (255, 235, 170)), (980, 604))
 
     def _draw_item_detail(self, screen, font, small):
         item = self.items[self.item_detail]
@@ -691,10 +719,9 @@ class Inventory:
             rows = [f"Cấp {player.level} | EXP {player.experience}/{player.level * 100}",
                     f"HP {player.hp:.0f}/{player.max_hp} | MP {player.mp:.0f}/{player.max_mp}",
                     f"Tấn công {player.stats['attack'] + player.equipment_bonus['attack']} | Phòng thủ {player.stats['defense'] + player.equipment_bonus['defense']}",
-                    f"Tỉ lệ chí mạng {(player.stats['critical_rate'] + player.equipment_bonus['critical_rate']):.0%} | Tốc độ {player.speed}",
-                    f"Bạc: {player.currency}"]
+                    f"Tỉ lệ chí mạng {(player.stats['critical_rate'] + player.equipment_bonus['critical_rate']):.0%} | Tốc độ {player.speed}"]
         elif self.tab == 4:
-            self._draw_equipment(screen, font, small)
+            self._draw_equipment(screen, player, font, small)
             return
         else:
             rows = ["Chọn Enter hoặc nhấn Esc/F1 để đóng giao diện inventory."]
@@ -709,19 +736,25 @@ class Inventory:
         self.potential_plus_rects = []
         self.potential_option_rects = []
         for index, (stat, label) in enumerate(self.POTENTIALS):
-            y = 215 + index * 76
+            y = 235 + index * 78
             row = pygame.Rect(190, y, 430, 58)
             pygame.draw.rect(screen, (73, 87, 105) if index == self.selected else (45, 52, 66), row, border_radius=5)
-            screen.blit(font.render(f"{label}: {player.stats[stat]}", True, (245, 240, 225)), (row.x + 14, row.y + 14))
-            plus = pygame.Rect(565, y + 7, 50, 44)
+            value = label if stat == "agility" else f"{label}: {self._potential_value(player, stat)}"
+            screen.blit(small.render(value, True, (245, 240, 225)), (row.x + 14, row.y + 8))
+            if stat == "agility":
+                description = "Hiện tại: " + self._potential_value(player, stat)
+                screen.blit(pygame.font.SysFont("segoeui", 11).render(description, True, (195, 205, 215)), (row.x + 14, row.y + 31))
+                effect = "Mỗi điểm: né +1%, thủ +5, kháng thủy/băng/hỏa +3%, tất cả +1%"
+                screen.blit(pygame.font.SysFont("segoeui", 11).render(effect, True, (195, 205, 215)), (row.x + 14, row.y + 44))
+            plus = pygame.Rect(565, y + 12, 50, 34)
             self.potential_plus_rects.append((stat, plus))
             pygame.draw.rect(screen, (88, 125, 82), plus, border_radius=5)
-            screen.blit(font.render("+", True, (255, 255, 255)), (plus.x + 17, plus.y + 6))
+            screen.blit(font.render("+", True, (255, 255, 255)), (plus.x + 17, plus.y + 2))
             if self.potential_menu_stat == stat:
-                self.potential_option_rects = [pygame.Rect(635 + option * 145, y + 7, 132, 44) for option in range(3)]
+                self.potential_option_rects = [pygame.Rect(635 + option * 145, y + 12, 132, 34) for option in range(3)]
                 for rect, text in zip(self.potential_option_rects, ("Cộng", "Cộng nhiều", "Cộng hết")):
                     pygame.draw.rect(screen, (112, 83, 53), rect, border_radius=5)
-                    screen.blit(small.render(text, True, (255, 255, 255)), (rect.x + 10, rect.y + 13))
+                    screen.blit(small.render(text, True, (255, 255, 255)), (rect.x + 10, rect.y + 8))
         if self.potential_quantity_mode:
             self._draw_potential_quantity(screen, font, small)
 
@@ -742,21 +775,22 @@ class Inventory:
             pygame.draw.rect(screen, (75, 105, 80) if label == "Cộng" else (80, 65, 65), rect, border_radius=5)
             screen.blit(small.render(label, True, (255, 255, 255)), (rect.x + 22, rect.y + 12))
 
-    def _draw_equipment(self, screen, font, small):
-        screen.blit(small.render("Bấm một ô để trang bị hoặc tháo món đang mặc. Có thể mở rộng EQUIPMENT_SLOTS và GEAR.", True, (210, 215, 225)), (190, 178))
+    def _draw_equipment(self, screen, player, font, small):
+        screen.blit(small.render("Trang bị bằng cách chọn món trong Hành trang rồi bấm Sử dụng.", True, (210, 215, 225)), (190, 178))
         frame = pygame.Rect(430, 215, 420, 370)
         pygame.draw.rect(screen, (45, 52, 66), frame, border_radius=12)
         pygame.draw.rect(screen, (105, 119, 135), frame, 2, border_radius=12)
-        pygame.draw.circle(screen, (190, 170, 140), (640, 292), 42)
-        pygame.draw.rect(screen, (105, 130, 155), (584, 340, 112, 120), border_radius=18)
-        pygame.draw.line(screen, (105, 130, 155), (605, 452), (590, 548), 22)
-        pygame.draw.line(screen, (105, 130, 155), (675, 452), (690, 548), 22)
+        idle_frame = player.animations["idle"]["right"][0]
+        scale = min(190 / idle_frame.get_width(), 330 / idle_frame.get_height())
+        size = (int(idle_frame.get_width() * scale), int(idle_frame.get_height() * scale))
+        preview = pygame.transform.smoothscale(idle_frame, size)
+        screen.blit(preview, (frame.centerx - size[0] // 2, frame.centery - size[1] // 2))
         self.equipment_rects = {}
         for index, slot in enumerate(self.EQUIPMENT_SLOTS):
             side_index = sum(1 for entry in self.EQUIPMENT_SLOTS[:index] if entry["side"] == slot["side"])
-            x = 190 if slot["side"] == "left" else 870
+            x = 235 if slot["side"] == "left" else 905
             y = 220 + side_index * (68 if slot["side"] == "left" else 58)
-            rect = pygame.Rect(x, y, 190, 54)
+            rect = pygame.Rect(x, y, 125, 48)
             self.equipment_rects[slot["id"]] = rect
             equipped_name = self.equipped.get(slot["id"])
             gear = next((item for item in self.GEAR if item["name"] == equipped_name), None)
@@ -764,9 +798,24 @@ class Inventory:
             pygame.draw.rect(screen, (73, 87, 105) if selected else (45, 52, 66), rect, border_radius=5)
             pygame.draw.rect(screen, (194, 164, 105), rect, 1, border_radius=5)
             if gear and gear.get("icon") and os.path.isfile(gear["icon"]):
-                self._draw_icon(screen, gear["icon"], (rect.x + 5, rect.y + 7), (40, 40))
-            label = slot["label"] if not equipped_name else f"{slot['label']}: {equipped_name}"
-            screen.blit(small.render(label, True, (245, 240, 225)), (rect.x + (50 if gear else 8), rect.y + 18))
+                screen.blit(small.render(slot["label"], True, (130, 140, 155)), (rect.x + 5, rect.y + 17))
+                self._draw_icon(screen, gear["icon"], (rect.right - 43, rect.y + 5), (38, 38))
+            else:
+                label = small.render(slot["label"], True, (245, 240, 225))
+                screen.blit(label, (rect.centerx - label.get_width() // 2, rect.centery - label.get_height() // 2))
+
+    @staticmethod
+    def _potential_value(player, stat):
+        if stat == "agility":
+            resist = player.stats["element_resistance"]
+            return (f"Né {player.stats['dodge']:.0%} | Thủ {player.stats['defense']} | "
+                    f"T/B/H {resist.get('water', 0):.0%}/{resist.get('ice', 0):.0%}/{resist.get('fire', 0):.0%} | "
+                    f"Tất cả {player.stats['all_element_resistance']:.0%}")
+        if stat == "vitality":
+            return player.max_hp
+        if stat == "stamina":
+            return player.max_mp
+        return player.stats[stat]
 
     def _draw_icon(self, screen, path, pos, size):
         if path not in self.icon_cache:

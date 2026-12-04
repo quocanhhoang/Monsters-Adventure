@@ -3,22 +3,32 @@
 import pygame
 import os
 import random
+import copy
 
 from src.entities.entity import Entity
 from src.graphics.animation import Animation
+from src.entities.player_classes import PLAYER_CLASSES
 
 class Player(Entity):
 
-    def __init__(self, x, y, stats=None):
+    def __init__(self, x, y, stats=None, player_class="warrior"):
 
         super().__init__(x, y)
 
+        self.player_class = player_class if player_class in PLAYER_CLASSES else "warrior"
+        self.sprite_class = PLAYER_CLASSES[self.player_class]["sprite"]
         self.stats = {"attack": 10, "hp": 100, "mp": 50, "level": 1,
                       "defense": 0, "pierce_defense": 0, "dodge": 0,
-                      "element_resistance": {}, "ignore_element_resistance": 0,
+                      "element_resistance": {"water": 0, "ice": 0, "fire": 0},
+                      "all_element_resistance": 0, "ignore_element_resistance": 0,
                       "critical_rate": 0, "critical_damage": 1.5, "speed": 300,
                       "attack_element": "physical"}
-        self.stats.update(stats or {})
+        self.stats.update(copy.deepcopy(PLAYER_CLASSES[self.player_class]["stats"]))
+        self.stats.update(copy.deepcopy(stats or {}))
+        self.stats.setdefault("element_resistance", {})
+        for element in ("water", "ice", "fire"):
+            self.stats["element_resistance"].setdefault(element, 0)
+        self.stats.setdefault("all_element_resistance", 0)
         self.hp = self.max_hp = self.stats["hp"]
         self.mp = self.max_mp = self.stats["mp"]
         self.level = self.stats["level"]
@@ -62,37 +72,37 @@ class Player(Entity):
         self.animations = {
             "idle": {
                 "left": self.load_frames(
-                    "assets/sprites/players/swordsman/idle/left"
+                    f"assets/sprites/players/{self.sprite_class}/idle/left"
                 ),
                 "right": self.load_frames(
-                    "assets/sprites/players/swordsman/idle/right"
+                    f"assets/sprites/players/{self.sprite_class}/idle/right"
                 )
             },
 
             "walk": {
                 "left": self.load_frames(
-                    "assets/sprites/players/swordsman/walk/left"
+                    f"assets/sprites/players/{self.sprite_class}/walk/left"
                 ),
                 "right": self.load_frames(
-                    "assets/sprites/players/swordsman/walk/right"
+                    f"assets/sprites/players/{self.sprite_class}/walk/right"
                 )
             },
 
             "attack": {
                 "left": self.load_frames(
-                    "assets/sprites/players/swordsman/attack/left"
+                    f"assets/sprites/players/{self.sprite_class}/attack/left"
                 ),
                 "right": self.load_frames(
-                    "assets/sprites/players/swordsman/attack/right"
+                    f"assets/sprites/players/{self.sprite_class}/attack/right"
                 )
             },
 
             "jump": {
                 "left": self.load_frames(
-                    "assets/sprites/players/swordsman/jump/left"
+                    f"assets/sprites/players/{self.sprite_class}/jump/left"
                 ),
                 "right": self.load_frames(
-                    "assets/sprites/players/swordsman/jump/right"
+                    f"assets/sprites/players/{self.sprite_class}/jump/right"
                 )
             },
         }
@@ -109,7 +119,9 @@ class Player(Entity):
     def take_damage(self, damage, element="physical"):
         if random.random() < self.stats["dodge"]:
             return 0
-        resistance = self.stats["element_resistance"].get(element, 0)
+        resistance = self.stats.get("all_element_resistance", 0)
+        if element != "physical":
+            resistance += self.stats["element_resistance"].get(element, 0)
         final = max(0, damage - self.stats["defense"] - self.equipment_bonus["defense"] - self.effect_bonus("defense")) * max(0, 1 - resistance)
         self.hp = max(0, self.hp - final)
         return final
@@ -311,10 +323,11 @@ class Player(Entity):
 
     def load_frames(self, folder):
         frames = []
-
-        files = sorted(
-            os.listdir(folder)
-        )
+        files = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+        if not files and self.sprite_class != "swordsman":
+            fallback = folder.replace(f"players/{self.sprite_class}/", "players/swordsman/")
+            files = sorted(os.listdir(fallback)) if os.path.isdir(fallback) else []
+            folder = fallback
 
         for file in files:
             image = pygame.image.load(
