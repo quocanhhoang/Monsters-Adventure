@@ -100,6 +100,7 @@ class WorldScene(BaseScene):
         self.player.level = save_data.get("level", self.player.level)
         self.player.experience = save_data.get("experience", 0)
         self.player.currency = save_data.get("currency", 0)
+        self.player.effects = save_data.get("effects", [])
         self.inventory = Inventory(save_data.get("inventory"))
         self.skill_cooldowns = {skill["name"]: 0 for skill in self.inventory.SKILLS}
         self.inventory.known_level = min(self.inventory.known_level, self.player.level)
@@ -113,6 +114,7 @@ class WorldScene(BaseScene):
         for name in self.skill_cooldowns:
             self.skill_cooldowns[name] = max(0, self.skill_cooldowns[name] - dt)
         self.player.update(dt, self.ground_tiles, self.platform_tiles, self.map_width, self.map_height)
+        self.player.update_effects(dt)
         self.inventory.sync_level(self.player)
 
         if self.player.is_attacking and not self.player.damage_dealt:
@@ -152,6 +154,7 @@ class WorldScene(BaseScene):
             "hp": self.player.hp, "mp": self.player.mp, "level": self.player.level,
             "experience": self.player.experience, "currency": self.player.currency,
             "stats": self.player.stats,
+            "effects": self.player.effects,
             **self.inventory.to_dict()
         })
 
@@ -275,5 +278,30 @@ class WorldScene(BaseScene):
         for monster in self.monsters:
             if monster.hp > 0:
                 monster.draw(screen, self.camera)
+        self.draw_player_hud(screen)
         self.inventory.draw(screen, self.player)
         self.inventory.draw_hotbar(screen, self.skill_cooldowns)
+
+    def draw_player_hud(self, screen):
+        font = pygame.font.SysFont("segoeui", 16)
+        small = pygame.font.SysFont("segoeui", 14)
+        panel = pygame.Rect(12, 12, 250, 102 + 20 * min(4, len(self.player.effects)))
+        background = pygame.Surface(panel.size, pygame.SRCALPHA)
+        background.fill((18, 24, 32, 205))
+        screen.blit(background, panel)
+        pygame.draw.rect(screen, (190, 170, 130), panel, 1, border_radius=5)
+        screen.blit(font.render(f"Lv. {self.player.level}", True, (255, 235, 190)), (panel.x + 10, panel.y + 7))
+        for label, value, maximum, y, color in (
+            ("HP", self.player.hp, self.player.max_hp, panel.y + 34, (190, 65, 65)),
+            ("MP", self.player.mp, self.player.max_mp, panel.y + 58, (65, 115, 200)),
+        ):
+            screen.blit(small.render(f"{label} {value:.0f}/{maximum:.0f}", True, (245, 245, 245)), (panel.x + 10, y))
+            bar = pygame.Rect(panel.x + 86, y + 3, 150, 12)
+            pygame.draw.rect(screen, (55, 59, 67), bar, border_radius=4)
+            fill = bar.copy()
+            fill.width = round(bar.width * max(0, min(1, value / maximum))) if maximum else 0
+            pygame.draw.rect(screen, color, fill, border_radius=4)
+        for index, effect in enumerate(self.player.effects[:4]):
+            y = panel.y + 82 + index * 20
+            label = f"{effect['name']}  {max(0, effect['remaining']):.0f}s"
+            screen.blit(small.render(label, True, (190, 235, 175)), (panel.x + 10, y))

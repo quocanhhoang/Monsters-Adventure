@@ -25,6 +25,7 @@ class Player(Entity):
         self.experience = 0
         self.currency = 0
         self.equipment_bonus = {"attack": 0, "defense": 0, "critical_rate": 0}
+        self.effects = []
 
         self.speed = self.stats["speed"]
         self.width = 24
@@ -109,17 +110,36 @@ class Player(Entity):
         if random.random() < self.stats["dodge"]:
             return 0
         resistance = self.stats["element_resistance"].get(element, 0)
-        final = max(0, damage - self.stats["defense"] - self.equipment_bonus["defense"]) * max(0, 1 - resistance)
+        final = max(0, damage - self.stats["defense"] - self.equipment_bonus["defense"] - self.effect_bonus("defense")) * max(0, 1 - resistance)
         self.hp = max(0, self.hp - final)
         return final
 
     def deal_damage(self, target, multiplier=1):
-        damage = (self.stats["attack"] + self.equipment_bonus["attack"]) * multiplier
+        damage = (self.stats["attack"] + self.equipment_bonus["attack"] + self.effect_bonus("attack")) * multiplier
         if random.random() < self.stats["critical_rate"] + self.equipment_bonus["critical_rate"]:
             damage *= self.stats["critical_damage"]
         resistance = target.stats.get("element_resistance", {}).get(self.stats["attack_element"], 0)
         damage *= max(0, 1 - max(0, resistance - self.stats["ignore_element_resistance"]))
         target.take_damage(damage, self.stats["pierce_defense"])
+
+    def apply_effect(self, effect_id, name, duration, modifiers=None, source="system"):
+        effect = next((entry for entry in self.effects if entry["id"] == effect_id), None)
+        if effect:
+            effect.update({"name": name, "remaining": duration, "modifiers": modifiers or {}, "source": source})
+        else:
+            self.effects.append({"id": effect_id, "name": name, "remaining": duration,
+                                 "modifiers": modifiers or {}, "source": source})
+
+    def update_effects(self, dt):
+        for effect in self.effects:
+            modifiers = effect.get("modifiers", {})
+            self.hp = min(self.max_hp, self.hp + modifiers.get("hp_regen", 0) * dt)
+            self.mp = min(self.max_mp, self.mp + modifiers.get("mp_regen", 0) * dt)
+            effect["remaining"] -= dt
+        self.effects = [effect for effect in self.effects if effect["remaining"] > 0]
+
+    def effect_bonus(self, stat):
+        return sum(effect.get("modifiers", {}).get(stat, 0) for effect in self.effects)
 
     def receive_rewards(self, experience, currency):
         self.experience += experience
