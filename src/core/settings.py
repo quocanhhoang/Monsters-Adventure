@@ -15,3 +15,5 @@ WORLD_HEIGHT = 3000
 
 # Cấu hình kích thước của mỗi ô gạch trong thế giới
 TILE_SIZE = 32
+
+CELL_QUANTITY = [1, 2, 3, 4, 5]

@@ -5,14 +5,33 @@ TILE_TYPES = {
     },
 
     1: {
-        "name": "ground",
-        "collision": True,
-        "asset": "assets/tileset/Fields/FieldsTile_01.png"
+        "name": "air",
+        "collision": False,
+        "asset": "assets/tileset/Way/Way_01.png"
     },
 
     2: {
         "name": "platform",
         "collision": True,
-        "asset": None
-    }
+        "asset": "assets/tileset/Way/Way_02.png"
+    },
+
+    3: {
+        "name": "platform",
+        "collision": True,
+        "asset": "assets/tileset/Way/Way_03.png"
+    },
+
+    4: {
+        "name": "platform",
+        "collision": True,
+        "asset": "assets/tileset/Way/Way_04.png"
+    },
+
+    5: {
+        "name": "platform",
+        "collision": True,
+        "asset": "assets/tileset/Way/Way_05.png"
+    },
+
 }

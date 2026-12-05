@@ -5,7 +5,8 @@ from src.entities.player import Player
 from src.core.camera import Camera
 from src.core.settings import (
     WORLD_WIDTH, WORLD_HEIGHT,
-    TILE_SIZE, WIDTH, HEIGHT
+    TILE_SIZE, WIDTH, HEIGHT,
+    CELL_QUANTITY
     )
 from src.entities.monster import Monster
 from src.world.map_loader import MapLoader
@@ -53,9 +54,10 @@ class WorldScene(BaseScene):
                         TILE_SIZE
                     )
 
-                    self.ground_tiles.append(
-                        rect
-                    )
+                    # self.ground_tiles.append(
+                    # self.platform_tiles.append(
+                    #     rect
+                    # )
 
                 elif cell == 2:
                     rect = pygame.Rect(
@@ -69,10 +71,58 @@ class WorldScene(BaseScene):
                         rect
                     )
 
+                elif cell == 3:
+                    rect = pygame.Rect(
+                        col_index * TILE_SIZE,
+                        row_index * TILE_SIZE,
+                        TILE_SIZE,
+                        TILE_SIZE
+                    )
+
+                    self.platform_tiles.append(
+                        rect
+                    )
+
+                elif cell == 4:
+                    rect = pygame.Rect(
+                        col_index * TILE_SIZE,
+                        row_index * TILE_SIZE,
+                        TILE_SIZE,
+                        TILE_SIZE
+                    )
+
+                    self.platform_tiles.append(
+                        rect
+                    )
+
+                elif cell == 5:
+                    rect = pygame.Rect(
+                        col_index * TILE_SIZE,
+                        row_index * TILE_SIZE,
+                        TILE_SIZE,
+                        TILE_SIZE
+                    )
+
+                    self.platform_tiles.append(
+                        rect
+                    )
+
+                elif cell == 6:
+                    rect = pygame.Rect(
+                        col_index * TILE_SIZE,
+                        row_index * TILE_SIZE,
+                        TILE_SIZE,
+                        TILE_SIZE
+                    )
+
+                    self.platform_tiles.append(
+                        rect
+                    )
+
         if map_name == "villageMap":
-            self.exit_zones.append(ExitZone(5, 507, 10, 100, "forestMap", 3790, 1032))
+            self.exit_zones.append(ExitZone(5, 475, 10, 100, "forestMap", 3790, 1032))
         elif map_name == "forestMap":
-            self.exit_zones.append(ExitZone(3823, 988, 10, 100, "villageMap", 12, 567))
+            self.exit_zones.append(ExitZone(3823, 988, 10, 100, "villageMap", 15, 544))
         self.monsters = [Monster(**monster_config) for monster_config in config.get("monsters", [])]
         self.debug_areas = config.get("debug_areas", False)
         if self.debug_areas:
@@ -209,7 +259,7 @@ class WorldScene(BaseScene):
         
         for row_index, row in enumerate(self.map_data):
             for col_index, cell in enumerate(row):
-                if cell not in (1, 2):
+                if cell not in (CELL_QUANTITY):
                     continue
                 rect = (
                         col_index * TILE_SIZE - self.camera.x,
@@ -219,7 +269,7 @@ class WorldScene(BaseScene):
                     )
                 image = self.tile_images.get(cell)
                 if image:
-                    screen.blit(image, rect[:2])
+                    screen.blit(image, rect[:5])
                 else:
                     color = self.tile_config.get(cell, {}).get("color", (120, 120, 120) if cell == 1 else (200, 170, 0))
                     pygame.draw.rect(screen, color, rect)
